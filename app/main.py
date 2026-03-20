@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 The main driver.
 """
@@ -30,6 +31,7 @@ from app.raw_tasks import RawGithubTask, RawLocalTask, RawSweTask, RawTask, SweT
 from app.task import Task
 import multiprocessing
 import time
+from app.output_language import tr
 
 
 def get_args(from_command_line_str=None, subparser_dest_attr_name="command"):
@@ -98,6 +100,7 @@ def main(args, subparser_dest_attr_name: str = "command"):
 
     globals.organize_output_only = args.organize_output_only
     globals.results_path = args.results_path
+    globals.output_language = args.output_language
     globals.disable_memory_pool = args.disable_memory_pool
     globals.disable_run_test = args.disable_run_test
     globals.skip_test_analysis = getattr(args, "skip_test_analysis", False)
@@ -269,6 +272,12 @@ def add_task_related_args(parser: ArgumentParser) -> None:
         type=float,
         default=0.0,
         help="The model temperature to use, for OpenAI models.",
+    )
+    parser.add_argument(
+        "--output-language",
+        type=str,
+        default="zh-CN",
+        help="Language used for human-readable generated content, for example zh-CN or en-US.",
     )
     parser.add_argument(
         "--conv-round-limit",
@@ -553,30 +562,71 @@ def run_task_groups(
     globals_mut.init_total_num_tasks(num_tasks)
 
     # print some info about task
-    log.print_with_time(f"Total number of tasks: {num_tasks}")
-    log.print_with_time(f"Total number of processes: {num_processes}")
-    log.print_with_time(f"Task group info: (number of groups: {len(task_groups)})")
+    log.print_with_time(
+        tr("runtime.total_tasks", default="Total number of tasks: {count}", count=num_tasks)
+    )
+    log.print_with_time(
+        tr(
+            "runtime.total_processes",
+            default="Total number of processes: {count}",
+            count=num_processes,
+        )
+    )
+    log.print_with_time(
+        tr(
+            "runtime.task_group_info",
+            default="Task group info: (number of groups: {count})",
+            count=len(task_groups),
+        )
+    )
     for key, tasks in task_groups.items():
-        log.print_with_time(f"\t{key}: {len(tasks)} tasks")
+        log.print_with_time(
+            tr(
+                "runtime.task_group_item",
+                default="\t{key}: {count} tasks",
+                key=key,
+                count=len(tasks),
+            )
+        )
 
     # single process mode
     if num_processes == 1:
-        log.print_with_time("Running in single process mode.")
+        log.print_with_time(
+            tr("runtime.single_process", default="Running in single process mode.")
+        )
         run_tasks_serial(all_tasks)
-        log.print_with_time("Finished all tasks sequentially.")
+        log.print_with_time(
+            tr(
+                "runtime.finished_all_tasks",
+                default="Finished all tasks sequentially.",
+            )
+        )
     else:
 
         run_task_groups_parallel(task_groups, num_processes)
 
     if globals.only_save_sbfl_result:
-        log.print_with_time("Only saving SBFL results. Exiting.")
+        log.print_with_time(
+            tr("runtime.only_save_sbfl", default="Only saving SBFL results. Exiting.")
+        )
         return
 
     if organize_output:
         # post-process completed experiments to get input file to SWE-bench
-        log.print_with_time("Post-processing completed experiment results.")
+        log.print_with_time(
+            tr(
+                "runtime.post_process",
+                default="Post-processing completed experiment results.",
+            )
+        )
         swe_input_file = organize_and_form_input(globals.output_dir)
-        log.print_with_time(f"SWE-Bench input file created: {swe_input_file}")
+        log.print_with_time(
+            tr(
+                "runtime.swe_input_created",
+                default="SWE-Bench input file created: {path}",
+                path=swe_input_file,
+            )
+        )
 
 
 def run_tasks_serial(tasks: list[RawTask]) -> None:
@@ -594,7 +644,13 @@ def run_task_groups_parallel(
     task_group_ids_items = sorted(
         task_groups.items(), key=lambda x: len(x[1]), reverse=True
     )
-    log.print_with_time(f"Sorted task groups: {[x[0] for x in task_group_ids_items]}")
+    log.print_with_time(
+        tr(
+            "runtime.sorted_task_groups",
+            default="Sorted task groups: {groups}",
+            groups=[x[0] for x in task_group_ids_items],
+        )
+    )
     # try:
     #     # Use ProcessPoolExecutor instead of multiprocessing.Pool,
     #     # to support nested sub-processing
@@ -619,11 +675,29 @@ def run_task_groups_parallel(
         gid = future_to_gid[future]
         try:
             future.result()
-            log.print_with_time(f"Task group {gid} finished successfully.")
+            log.print_with_time(
+                tr(
+                    "runtime.task_group_finished",
+                    default="Task group {gid} finished successfully.",
+                    gid=gid,
+                )
+            )
         except Exception as e:
-            log.print_with_time(f"Task group {gid} failed: {e!r}")
+            log.print_with_time(
+                tr(
+                    "runtime.task_group_failed",
+                    default="Task group {gid} failed: {error}",
+                    gid=gid,
+                    error=repr(e),
+                )
+            )
 
-    log.print_with_time("All task groups have been processed.")
+    log.print_with_time(
+        tr(
+            "runtime.all_task_groups_processed",
+            default="All task groups have been processed.",
+        )
+    )
 
 
 def _safe_run_group(gid: str, tasks: Sequence[RawTask]) -> None:
@@ -643,7 +717,12 @@ def run_task_group(task_group_id: str, task_group_items) -> None:
     Main entry to parallel processing.
     """
     log.print_with_time(
-        f"Starting process for task group {task_group_id}. Number of tasks: {len(task_group_items)}."
+        tr(
+            "runtime.start_task_group",
+            default="Starting process for task group {gid}. Number of tasks: {count}.",
+            gid=task_group_id,
+            count=len(task_group_items),
+        )
     )
     for task in task_group_items:
         # within a group, the runs are always sequential
@@ -684,7 +763,12 @@ def run_task_in_subprocess(task: RawTask, timeout_seconds: int = 4800) -> None:
     p.join(timeout=timeout_seconds)
     if p.is_alive():
         log.log_and_always_print(
-            f"[TIMEOUT] Task {task.task_id} exceeded {timeout_seconds}s. Killing it..."
+            tr(
+                "runtime.timeout_kill",
+                default="[TIMEOUT] Task {task_id} exceeded {timeout_seconds}s. Killing it...",
+                task_id=task.task_id,
+                timeout_seconds=timeout_seconds,
+            )
         )
         p.terminate()
         p.join()
@@ -693,6 +777,14 @@ def run_task_in_subprocess(task: RawTask, timeout_seconds: int = 4800) -> None:
 def run_raw_task(
     task: RawTask, print_callback: Callable[[dict], None] | None = None
 ) -> bool:
+    from app.model import common
+    from app import globals as _globals
+    if common.SELECTED_MODEL is None:
+        common.set_model("custom-openai-model")
+    if not _globals.results_path:
+        _globals.results_path = "/Users/cuipengcheng/WorkSpace/OpenSWE/results"
+    if not _globals.output_dir:
+        _globals.output_dir = "/Users/cuipengcheng/WorkSpace/OpenSWE/logs"
     """
     High-level entry for running one task.
 
@@ -711,7 +803,11 @@ def run_raw_task(
     status_file = pjoin(task_output_dir, "status.json")
     if os.path.exists(status_file):
         log.log_and_always_print(
-            f"Status file already exists for task {task_id}, skipping execution"
+            tr(
+                "runtime.status_exists_skip",
+                default="Status file already exists for task {task_id}, skipping execution",
+                task_id=task_id,
+            )
         )
         return True
     elif os.path.exists(task_output_dir):
@@ -719,17 +815,32 @@ def run_raw_task(
         try:
             shutil.rmtree(task_output_dir)
             log.log_and_always_print(
-                f"Cleared existing task directory {task_output_dir} as it had no status.json"
+                tr(
+                    "runtime.cleared_stale_dir",
+                    default="Cleared existing task directory {path} as it had no status.json",
+                    path=task_output_dir,
+                )
             )
         except Exception as e:
             log.log_and_always_print(
-                f"Error clearing task directory {task_output_dir}: {e}"
+                tr(
+                    "runtime.clear_dir_error",
+                    default="Error clearing task directory {path}: {error}",
+                    path=task_output_dir,
+                    error=e,
+                )
             )
             return False
     apputils.create_dir_if_not_exists(task_output_dir)
     task.dump_meta_data(task_output_dir)
 
-    log.log_and_always_print(f"============= Running task {task_id} =============")
+    log.log_and_always_print(
+        tr(
+            "runtime.running_task",
+            default="============= Running task {task_id} =============",
+            task_id=task_id,
+        )
+    )
 
     run_ok = False
 
@@ -737,12 +848,25 @@ def run_raw_task(
         run_ok = do_inference(task.to_task(), task_output_dir, print_callback)
 
         if run_ok:
-            run_status_message = f"Task {task_id} completed successfully."
+            run_status_message = tr(
+                "runtime.task_success",
+                default="Task {task_id} completed successfully.",
+                task_id=task_id,
+            )
         else:
-            run_status_message = f"Task {task_id} failed without exception."
+            run_status_message = tr(
+                "runtime.task_failed_no_exception",
+                default="Task {task_id} failed without exception.",
+                task_id=task_id,
+            )
     except Exception as e:
         logger.exception(e)
-        run_status_message = f"Task {task_id} failed with exception: {e}."
+        run_status_message = tr(
+            "runtime.task_failed_exception",
+            default="Task {task_id} failed with exception: {error}.",
+            task_id=task_id,
+            error=e,
+        )
 
     log.log_and_always_print(run_status_message)
 
@@ -760,7 +884,11 @@ def generate_patch(task: SweTask, task_output_dir: str) -> bool:
     # Only generate patch for SweTask instances
     if not hasattr(task, "solution_commit") or not hasattr(task, "commit"):
         log.log_and_always_print(
-            f"Task {task.task_id} does not have commit info, skipping patch generation"
+            tr(
+                "runtime.task_missing_commit",
+                default="Task {task_id} does not have commit info, skipping patch generation",
+                task_id=task.task_id,
+            )
         )
         return False
 
@@ -770,13 +898,23 @@ def generate_patch(task: SweTask, task_output_dir: str) -> bool:
     # Skip if either commit is empty or they are the same
     if not base_commit or not solution_commit or base_commit == solution_commit:
         log.log_and_always_print(
-            f"Task {task.task_id}: No patch to generate (commits are empty or identical)"
+            tr(
+                "runtime.no_patch_generate",
+                default="Task {task_id}: No patch to generate (commits are empty or identical)",
+                task_id=task.task_id,
+            )
         )
         return False
 
     # Generate the patch using git diff
     log.log_and_always_print(
-        f"Task {task.task_id}: Generating patch from {base_commit[:8]} to {solution_commit[:8]}"
+        tr(
+            "runtime.generating_patch",
+            default="Task {task_id}: Generating patch from {base} to {target}",
+            task_id=task.task_id,
+            base=base_commit[:8],
+            target=solution_commit[:8],
+        )
     )
 
     # Use the repo_cache_path for generating the diff (it has all commits)
@@ -784,7 +922,11 @@ def generate_patch(task: SweTask, task_output_dir: str) -> bool:
     patch = apputils.git_diff_commits(repo_path, base_commit, solution_commit)
     if patch == "":
         log.log_and_always_print(
-            f"Task {task.task_id}: No patch to generate (commits not found)"
+            tr(
+                "runtime.patch_not_found",
+                default="Task {task_id}: No patch to generate (commits not found)",
+                task_id=task.task_id,
+            )
         )
         return False
 
@@ -797,7 +939,12 @@ def generate_patch(task: SweTask, task_output_dir: str) -> bool:
         task.task_info["patch"] = golden_patch
         task.task_info["test_patch"] = test_patch
     log.log_and_always_print(
-        f"Task {task.task_id}: Generated patch ({len(patch)} bytes)"
+        tr(
+            "runtime.patch_generated",
+            default="Task {task_id}: Generated patch ({size} bytes)",
+            task_id=task.task_id,
+            size=len(patch),
+        )
     )
     # Update meta.json with the generated patch and test_patch
     try:
@@ -811,7 +958,11 @@ def generate_patch(task: SweTask, task_output_dir: str) -> bool:
                 json.dump(meta, f, indent=4)
     except Exception:
         log.log_and_always_print(
-            f"Task {task.task_id}: Metadata file not found or invalid!"
+            tr(
+                "runtime.metadata_invalid",
+                default="Task {task_id}: Metadata file not found or invalid!",
+                task_id=task.task_id,
+            )
         )
     return True
 
@@ -846,7 +997,13 @@ def do_inference(
         succeed = generate_patch(python_task, task_output_dir)
         print(python_task.patch)
         if not succeed and not python_task.patch.strip():
-            log.log_and_always_print(f"Task {python_task.task_id}: Empty gold patch!")
+            log.log_and_always_print(
+                tr(
+                    "runtime.empty_gold_patch",
+                    default="Task {task_id}: Empty gold patch!",
+                    task_id=python_task.task_id,
+                )
+            )
             raise RuntimeError("Empty gold patch")
 
         logger.add(

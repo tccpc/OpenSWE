@@ -1,3 +1,4 @@
+from __future__ import annotations
 import os
 from typing import Dict, List, Any
 from loguru import logger
@@ -6,6 +7,7 @@ import re
 from typing import Any
 from app.data_structures import MessageThread
 from app.model import common
+from app.output_language import get_output_language_instruction
 from app.utils import parse_function_invocation
 import json
 from app.post_process import ExtractStatus, is_valid_json
@@ -358,6 +360,7 @@ def run_proxy(text: str) -> tuple[str, MessageThread]:
 
     msg_thread = MessageThread()
     msg_thread.add_system(PROXY_PROMPT)
+    msg_thread.add_system(get_output_language_instruction(for_json=True))
     msg_thread.add_user(f"<analysis>\n{text}</analysis>")
     res_text, *_ = common.SELECTED_MODEL.call(
         msg_thread.to_msg(), response_format="json_object"
@@ -515,6 +518,7 @@ def browse_file_run(content: str, custom_query: str) -> tuple[str, MessageThread
     """Run the simplified content analysis agent."""
     msg_thread = MessageThread()
     msg_thread.add_system(BROWSE_CONTENT_PROMPT)
+    msg_thread.add_system(get_output_language_instruction())
     msg_thread.add_user(f"File content:\n{content}\n")  # Truncate to prevent overflow
     msg_thread.add_user(f"Custom query from user:\n{custom_query}\n")
     res_text, *_ = common.SELECTED_MODEL.call(msg_thread.to_msg())

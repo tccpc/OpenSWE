@@ -1,3 +1,4 @@
+from __future__ import annotations
 from abc import ABC, abstractmethod
 from app.data_structures import MessageThread, FunctionCallIntent
 from app.log import log_exception
@@ -5,6 +6,7 @@ from loguru import logger
 import os
 import json
 from collections.abc import Callable, Mapping
+from app.output_language import tr
 
 
 class Agent(ABC):
@@ -64,7 +66,10 @@ class Agent(ABC):
 
         if intent.func_name not in self.api_functions:
             error = f"Unknown function name {intent.func_name}."
-            summary = "You called a tool that does not exist."
+            summary = tr(
+                "agent.unknown_tool",
+                default="You called a tool that does not exist.",
+            )
             return error, summary, False
 
         func_obj = getattr(self, intent.func_name)
@@ -78,7 +83,10 @@ class Agent(ABC):
         except Exception as e:
             log_exception(e)
             error = str(e)
-            summary = "Tool raised an exception."
+            summary = tr(
+                "agent.tool_exception",
+                default="Tool raised an exception.",
+            )
             call_res = (error, summary, False)
 
         logger.debug("Result of dispatch_intent: {}", call_res)

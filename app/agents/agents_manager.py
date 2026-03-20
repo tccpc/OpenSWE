@@ -307,7 +307,7 @@ class AgentsManager:
                 analysis = json.loads(analysis)
             except:
                 analysis = {}
-        else:
+        elif not isinstance(analysis, dict):
             analysis = {}
 
         is_finish = analysis.get("is_finish", None)
@@ -369,6 +369,8 @@ class AgentsManager:
                 self.run_iteration(iteration_num)
             except Exception as e:
                 logger.error("Workflow fail with exception", e)
+                break
+            if self.workflow_finish_status:
                 break
         else:
             log_msg = "Exceed largest number of tries.."

@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Post-process the output of the inference workflow.
 """
@@ -114,12 +115,14 @@ def organize_experiment_results(expr_dir: str):
     Assuming patches have already been extracted, organize the experiment result
     directories into a few categories and move them there.
     """
+    def is_task_exp_dir(path: str) -> bool:
+        return os.path.isdir(path) and os.path.isfile(pjoin(path, "meta.json"))
+
     # (1) find all the task experiment directories
     task_exp_names = [
         x
         for x in os.listdir(expr_dir)
-        if os.path.isdir(pjoin(expr_dir, x))
-        and "__" in x  # for filtering out other dirs like "applicable_patch"
+        if is_task_exp_dir(pjoin(expr_dir, x))
     ]
     task_exp_dirs = [pjoin(expr_dir, x) for x in task_exp_names]
 

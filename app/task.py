@@ -10,6 +10,7 @@ import shutil
 import app.utils as apputils
 from app import globals, log
 from app import utils as app_utils
+from app.output_language import tr
 
 from app.log import log_and_print
 from docker import DockerClient
@@ -36,7 +37,7 @@ class Task(ABC):
         raise NotImplementedError("abstract method")
 
 
-@dataclass(kw_only=True)
+@dataclass
 class SweTask(Task):
     task_id: str
     problem_statement: str
@@ -92,10 +93,16 @@ class SweTask(Task):
         """Remove the entire project repository."""
         if os.path.exists(self.repo_path):
             shutil.rmtree(self.repo_path)
-            log_and_print(f"Removed project repository at {self.repo_path}")
+            log_and_print(
+                tr(
+                    "task.removed_repo",
+                    default="Removed project repository at {path}",
+                    path=self.repo_path,
+                )
+            )
 
 
-@dataclass(kw_only=True)
+@dataclass
 class PlainTask(Task):
     """
     Tasks that only contain a codebase and an issue descripion (no test suite).

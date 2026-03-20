@@ -1,3 +1,4 @@
+from __future__ import annotations
 from pathlib import Path
 import os
 import re
@@ -24,6 +25,8 @@ from app.log import (
     print_banner,
     print_retrieval,
 )
+from app.output_language import get_output_language_instruction
+from app.output_language import tr
 import json
 from os.path import join as pjoin
 import traceback
@@ -93,6 +96,7 @@ class TestAnalysisAgent(Agent):
             self.add_system_message(test_analysis_utils.SYSTEM_PROMPT_WITHOUT_RUN_TEST)
         else:
             self.add_system_message(test_analysis_utils.SYSTEM_PROMPT)
+        self.add_system_message(get_output_language_instruction(for_json=True))
         # Inject repository basic information
         self.add_user_message(self.repo_basic_info)
         self.add_user_message(
@@ -134,6 +138,16 @@ class TestAnalysisAgent(Agent):
         except FileNotFoundError:
             return ""
 
+    def _build_success_marker(self) -> str:
+        return tr("test_analysis.image_built", default="Image built successfully!\n").strip()
+
+    def _build_successful(self, tool_output: str) -> bool:
+        candidates = {
+            "Image built successfully!",
+            self._build_success_marker(),
+        }
+        return any(candidate and candidate in tool_output for candidate in candidates)
+
     def get_test_log_with_line_numbers(self) -> str:
 
         testOnly = self._read_latest_test_log(False)
@@ -151,7 +165,12 @@ class TestAnalysisAgent(Agent):
         """
         self.init_msg_thread()
         print_banner(
-            f"Task {self.task.task_id} Iteration ROUND {self.iteration_num} Try to setup docker and run tests "
+            tr(
+                "ui.test_analysis_banner",
+                default="Task {task_id} Iteration ROUND {iteration_num} Try to setup docker and run tests ",
+                task_id=self.task.task_id,
+                iteration_num=self.iteration_num,
+            )
         )
 
         self.analysis_count += 1
@@ -165,29 +184,47 @@ class TestAnalysisAgent(Agent):
             build_image_status = False
         else:
             tool_output, _, success = self.dispatch_intent(intent)
-            build_image_status = "Image built successfully" in tool_output
+            build_image_status = self._build_successful(tool_output)
         if self.client is None:
             print_acr(
-                "Docker disabled; skipping build/run.",
-                f"Task {self.task.task_id} Iteration ROUND {self.iteration_num}  test analysis",
+                tr(
+                    "test_analysis.docker_disabled_short",
+                    default="Docker disabled; skipping build/run.",
+                ),
+                tr("ui.test_analysis_panel_desc", default="test analysis"),
                 print_callback=print_callback,
             )
             error_in_building_dockerfile = f"Docker is disabled or unavailable. Generated Dockerfile/eval.sh only.\n{tool_output}\n\n"
+            error_in_building_dockerfile = tr(
+                "test_analysis.docker_disabled",
+                default="Docker is disabled or unavailable. Generated Dockerfile/eval.sh only.\n{tool_output}\n\n",
+                tool_output=tool_output,
+            )
             self.add_user_message(error_in_building_dockerfile)
-        elif "Image built successfully!" not in tool_output:
+        elif not self._build_successful(tool_output):
             # fail to build image. go to dockefile refine.
             print_acr(
-                "Build Image Failure!",
-                f"Task {self.task.task_id} Iteration ROUND {self.iteration_num}  test analysis",
+                tr(
+                    "test_analysis.build_failure",
+                    default="Build Image Failure!",
+                ),
+                tr("ui.test_analysis_panel_desc", default="test analysis"),
                 print_callback=print_callback,
             )
-            error_in_building_dockerfile = f"We can not run tests successfully, cause we encounter some errors when building dockerfile. As follows:\n{tool_output}\n\n"
+            error_in_building_dockerfile = tr(
+                "test_analysis.build_error_for_llm",
+                default="We can not run tests successfully, cause we encounter some errors when building dockerfile. As follows:\n{tool_output}\n\n",
+                tool_output=tool_output,
+            )
             self.add_user_message(error_in_building_dockerfile)
         elif success:
             build_image_status = True
             print_acr(
-                "Build Image Successfully!",
-                f"Task {self.task.task_id} Iteration ROUND {self.iteration_num}  test analysis ",
+                tr(
+                    "test_analysis.build_success",
+                    default="Build Image Successfully!",
+                ),
+                tr("ui.test_analysis_panel_desc", default="test analysis"),
                 print_callback=print_callback,
             )
             test_log = self.get_test_log_with_line_numbers()
@@ -197,8 +234,11 @@ class TestAnalysisAgent(Agent):
             # This is still valuable information that needs to be analyzed by LLM
             build_image_status = True
             print_acr(
-                "Build Image Successfully but Test Validation Failed!",
-                f"Task {self.task.task_id} Iteration ROUND {self.iteration_num}  test analysis ",
+                tr(
+                    "test_analysis.build_success_test_failed",
+                    default="Build Image Successfully but Test Validation Failed!",
+                ),
+                tr("ui.test_analysis_panel_desc", default="test analysis"),
                 print_callback=print_callback,
             )
             test_log = self.get_test_log_with_line_numbers()
@@ -209,8 +249,8 @@ class TestAnalysisAgent(Agent):
         # if test log show that it fails, we go to plan for futrure directions
         # judge whether achieve the goal, if not planning for the work in the next stage.
         print_acr(
-            f"Task {self.task.task_id} Iteration ROUND {self.iteration_num}  Try to analyze the test log ",
-            f"Task {self.task.task_id} Iteration ROUND {self.iteration_num}  test analysis round ",
+            tr("test_analysis.analyzing", default="Try to analyze the test log"),
+            tr("ui.test_analysis_round_desc", default="test analysis round"),
             print_callback=print_callback,
         )
 
@@ -245,17 +285,26 @@ class TestAnalysisAgent(Agent):
             to_save["is_finish"] = True
             to_save["solvable"] = False
             task_output = json.dumps(to_save)
-            summary = "Agent's is_finish incorrect."
+            summary = tr(
+                "test_analysis.is_finish_incorrect",
+                default="Agent's is_finish incorrect.",
+            )
             success = False
 
         elif task_output is None:
             to_save["is_finish"] = False
             task_output = json.dumps(to_save)
-            summary = "The tool returned nothing. The main agent probably did not provide enough clues."
+            summary = tr(
+                "context.tool_nothing",
+                default="The tool returned nothing. The main agent probably did not provide enough clues.",
+            )
             success = False
 
         else:
-            summary = "The tool returned the selected search APIs in json format generated by another agent."
+            summary = tr(
+                "test_analysis.analysis_json",
+                default="The tool returned the selected search APIs in json format generated by another agent.",
+            )
             success = True
 
         with analysis_file.open("w", encoding="utf-8") as f:
@@ -273,7 +322,12 @@ class TestAnalysisAgent(Agent):
         """
         self.init_msg_thread()
         print_banner(
-            f"Task {self.task.task_id} Iteration ROUND {self.iteration_num} Try to setup docker and run tests "
+            tr(
+                "ui.test_analysis_banner",
+                default="Task {task_id} Iteration ROUND {iteration_num} Try to setup docker and run tests ",
+                task_id=self.task.task_id,
+                iteration_num=self.iteration_num,
+            )
         )
 
         self.analysis_count += 1
@@ -284,8 +338,8 @@ class TestAnalysisAgent(Agent):
         # if test log show that it fails, we go to plan for futrure directions
         # judge whether achieve the goal, if not planning for the work in the next stage.
         print_acr(
-            f"Task {self.task.task_id} Iteration ROUND {self.iteration_num}  Try to analyze the test log ",
-            f"Task {self.task.task_id} Iteration ROUND {self.iteration_num}  test analysis round ",
+            tr("test_analysis.analyzing", default="Try to analyze the test log"),
+            tr("ui.test_analysis_round_desc", default="test analysis round"),
             print_callback=print_callback,
         )
 
@@ -314,11 +368,17 @@ class TestAnalysisAgent(Agent):
 
         if task_output is None:
             task_output = "<empty>"
-            summary = "The tool returned nothing. The main agent probably did not provide enough clues."
+            summary = tr(
+                "context.tool_nothing",
+                default="The tool returned nothing. The main agent probably did not provide enough clues.",
+            )
             success = False
 
         else:
-            summary = "The tool returned the selected search APIs in json format generated by another agent."
+            summary = tr(
+                "test_analysis.analysis_json",
+                default="The tool returned the selected search APIs in json format generated by another agent.",
+            )
             success = True
 
         with analysis_file.open("w", encoding="utf-8") as f:
@@ -342,7 +402,12 @@ class TestAnalysisAgent(Agent):
         """Build Docker image with detailed logging and error handling."""
 
         build_image_logger.info(
-            f"Building image {task_id}\n" f"Using dockerfile:\n{dockerfile}\n"
+            tr(
+                "test_analysis.image_building",
+                default="Building image {task_id}\nUsing dockerfile:\n{dockerfile}\n",
+                task_id=task_id,
+                dockerfile=dockerfile,
+            )
         )
 
         dockerfile_path = f"{self.output_dir}/Dockerfile"
@@ -394,7 +459,13 @@ class TestAnalysisAgent(Agent):
                     buffer = ""
 
                 error_msg = ansi_escape.sub("", chunk["errorDetail"]["message"])
-                build_image_logger.error(f"Error: {error_msg}")
+                build_image_logger.error(
+                    tr(
+                        "test_analysis.build_error_log",
+                        default="Error: {error_msg}",
+                        error_msg=error_msg,
+                    )
+                )
                 command_output.append(f"Error: {error_msg}")
 
                 raise BuildError(error_msg, build_log=command_output)
@@ -402,7 +473,7 @@ class TestAnalysisAgent(Agent):
         if buffer.strip():
             build_image_logger.info(buffer.strip())
 
-        build_image_logger.info("Image built successfully!")
+        build_image_logger.info(self._build_success_marker())
 
     def image_tag(self):
         return f"openswe--{self.task_id}"
@@ -439,8 +510,15 @@ class TestAnalysisAgent(Agent):
                 build_image_logger,
                 self.client,
             )
-            tool_output += "Image built successfully!\n"
-            summary += f"Docker image {image_name} built successfully.\n"
+            tool_output += tr(
+                "test_analysis.image_built",
+                default="Image built successfully!\n",
+            )
+            summary += tr(
+                "test_analysis.docker_image_built",
+                default="Docker image {image_name} built successfully.\n",
+                image_name=image_name,
+            )
         except BuildError as e:
 
             build_log = list(e.build_log)
@@ -454,14 +532,26 @@ class TestAnalysisAgent(Agent):
                 )
             tool_output += "\n".join(build_log)
             build_image_logger.error(e)
-            summary += f"Failed to build Docker image."
+            summary += tr(
+                "test_analysis.failed_build_docker",
+                default="Failed to build Docker image.",
+            )
             success = False
             return tool_output, summary, success
         except Exception as e:
 
-            build_image_logger.error(f"Unexpected error: {str(e)}")
+            build_image_logger.error(
+                tr(
+                    "test_analysis.unexpected_build_error_log",
+                    default="Unexpected error: {error}",
+                    error=str(e),
+                )
+            )
             tool_output += f"{str(e)}\n"
-            summary += f"Unexpected error when building images."
+            summary += tr(
+                "test_analysis.unexpected_build_error",
+                default="Unexpected error when building images.",
+            )
             success = False
             return tool_output, summary, success
         finally:
@@ -481,7 +571,11 @@ class TestAnalysisAgent(Agent):
             exit_codes[0], exit_codes[1], build_image_logger
         )
         self.add_user_message(
-            f"We have built docker image, run eval script, and check exit code\n{dual_msg}"
+            tr(
+                "test_analysis.check_exit_code",
+                default="We have built docker image, run eval script, and check exit code\n{message}",
+                message=dual_msg,
+            )
         )
 
         success = success and dual_valid
@@ -500,11 +594,28 @@ class TestAnalysisAgent(Agent):
                         f"Pushing container {image_name} to {remote_tag}..."
                     )
                     push_image(self.client, image_name, remote_tag, build_image_logger)
-                    tool_output += f"Container pushed to {remote_tag}.\n"
-                    summary += "Container pushed to remote.\n"
+                    tool_output += tr(
+                        "test_analysis.container_pushed",
+                        default="Container pushed to {remote_tag}.\n",
+                        remote_tag=remote_tag,
+                    )
+                    summary += tr(
+                        "test_analysis.container_pushed_summary",
+                        default="Container pushed to remote.\n",
+                    )
                 except Exception as e:
-                    build_image_logger.error(f"Failed to push container: {e}")
-                    tool_output += f"Warning: Failed to push container to remote: {e}\n"
+                    build_image_logger.error(
+                        tr(
+                            "test_analysis.push_failed_log",
+                            default="Failed to push container: {error}",
+                            error=e,
+                        )
+                    )
+                    tool_output += tr(
+                        "test_analysis.push_failed_warning",
+                        default="Warning: Failed to push container to remote: {error}\n",
+                        error=e,
+                    )
                     # Don't fail the entire test run if push fails
 
         return tool_output, summary, success
@@ -538,16 +649,27 @@ class TestAnalysisAgent(Agent):
         Returns:
             (success, message): Whether validation passed and detailed message
         """
-        code_msg = f"Exit code with/wo goldpatch: {testonly_code}/{testwithfix_code}"
+        code_msg = tr(
+            "test_analysis.exit_code_pair",
+            default="Exit code with/wo goldpatch: {testonly_code}/{testwithfix_code}",
+            testonly_code=testonly_code,
+            testwithfix_code=testwithfix_code,
+        )
         run_test_logger.info(code_msg)
 
         # Check if exit code extraction failed
         if testonly_code == -1:
-            msg = "TestOnly failed: Unable to extract OPENSWE_EXIT_CODE from output"
+            msg = tr(
+                "test_analysis.exit_code_missing_testonly",
+                default="TestOnly failed: Unable to extract OPENSWE_EXIT_CODE from output",
+            )
             return False, msg
 
         if testwithfix_code == -1:
-            msg = "TestWithFix failed: Unable to extract OPENSWE_EXIT_CODE from output"
+            msg = tr(
+                "test_analysis.exit_code_missing_testwithfix",
+                default="TestWithFix failed: Unable to extract OPENSWE_EXIT_CODE from output",
+            )
             return False, msg
 
         # Validate dual conditions
@@ -555,15 +677,32 @@ class TestAnalysisAgent(Agent):
         with_patch_succeeded = testwithfix_code == 0
 
         if without_patch_failed and with_patch_succeeded:
-            return True, "Exitcode validation PASSED!"
+            return True, tr(
+                "test_analysis.exit_code_passed",
+                default="Exitcode validation PASSED!",
+            )
         else:
             reasons = []
             reasons.append(code_msg)
             if not without_patch_failed:
-                reasons.append(f"TestOnly eval should fail but passed")
+                reasons.append(
+                    tr(
+                        "test_analysis.testonly_should_fail",
+                        default="TestOnly eval should fail but passed",
+                    )
+                )
             if not with_patch_succeeded:
-                reasons.append(f"TestWithFix eval should pass but failed")
-            msg = f"SWEBench dual validation FAILED: {'; '.join(reasons)}"
+                reasons.append(
+                    tr(
+                        "test_analysis.testwithfix_should_pass",
+                        default="TestWithFix eval should pass but failed",
+                    )
+                )
+            msg = tr(
+                "test_analysis.dual_validation_failed",
+                default="SWEBench dual validation FAILED: {reasons}",
+                reasons="; ".join(reasons),
+            )
             return False, msg
 
     def run_test(self, goldpatch: bool = True) -> tuple[str, str, bool, str]:
@@ -606,9 +745,23 @@ class TestAnalysisAgent(Agent):
             )
 
             container.start()
-            run_test_logger.info(f"Container for {instance_id} started: {container.id}")
-            tool_output += f"Container {container.id} started.\n"
-            summary += "Container started.\n"
+            run_test_logger.info(
+                tr(
+                    "test_analysis.container_started_log",
+                    default="Container for {instance_id} started: {container_id}",
+                    instance_id=instance_id,
+                    container_id=container.id,
+                )
+            )
+            tool_output += tr(
+                "test_analysis.container_started_tool",
+                default="Container {container_id} started.\n",
+                container_id=container.id,
+            )
+            summary += tr(
+                "test_analysis.container_started_summary",
+                default="Container started.\n",
+            )
 
             # Copy model prediction as patch file to container
             # patch_file = Path(f"{cur_test_dir}/patch.diff")
@@ -658,7 +811,12 @@ class TestAnalysisAgent(Agent):
             eval_file = Path(f"{self.get_latest_test_analysis_output_dir()}/eval.sh")
             eval_file.write_bytes(eval_script.encode("utf-8"))
             run_test_logger.info(
-                f"Eval script for {instance_id} written to {eval_file}, now applying to container..."
+                tr(
+                    "test_analysis.eval_script_written",
+                    default="Eval script for {instance_id} written to {path}, now applying to container...",
+                    instance_id=instance_id,
+                    path=eval_file,
+                )
             )
             copy_to_container(container, eval_file, Path("/eval.sh"))
 
@@ -671,7 +829,13 @@ class TestAnalysisAgent(Agent):
             with open(test_output_path, "w") as f:
                 f.write(test_output)
             run_test_logger.info(
-                f"Test output for {instance_id} ({testname}) written to {test_output_path}"
+                tr(
+                    "test_analysis.test_output_written",
+                    default="Test output for {instance_id} ({testname}) written to {path}",
+                    instance_id=instance_id,
+                    testname=testname,
+                    path=test_output_path,
+                )
             )
 
             # Get git diff after running eval script
@@ -688,33 +852,61 @@ class TestAnalysisAgent(Agent):
 
         except EvaluationError as e:
             error_msg = (
-                f"EvaluationError {instance_id}: {e}\n"
-                f"{traceback.format_exc()}\n"
-                f"Check ({getattr(run_test_logger,"log_file")}) for more information."
+                tr(
+                    "test_analysis.evaluation_error",
+                    default="EvaluationError {instance_id}: {error}\n{traceback}\nCheck {log_path} for more information.",
+                    instance_id=instance_id,
+                    error=e,
+                    traceback=traceback.format_exc(),
+                    log_path=getattr(run_test_logger, "log_file"),
+                )
             )
             run_test_logger.info(error_msg)
             tool_output += error_msg + "\n"
-            summary += "Evaluation error occurred.\n"
+            summary += tr(
+                "test_analysis.evaluation_error_summary",
+                default="Evaluation error occurred.\n",
+            )
             success = False
 
         except Exception as e:
             error_msg = (
-                f"Error in evaluating model for {instance_id}: {e}\n"
-                f"{traceback.format_exc()}\n"
-                f"Check ({getattr(run_test_logger,"log_file")}) for more information."
+                tr(
+                    "test_analysis.unexpected_eval_error",
+                    default="Error in evaluating model for {instance_id}: {error}\n{traceback}\nCheck {log_path} for more information.",
+                    instance_id=instance_id,
+                    error=e,
+                    traceback=traceback.format_exc(),
+                    log_path=getattr(run_test_logger, "log_file"),
+                )
             )
             run_test_logger.info(error_msg)
             tool_output += error_msg + "\n"
-            summary += "Unexpected error occurred.\n"
+            summary += tr(
+                "test_analysis.unexpected_eval_error_summary",
+                default="Unexpected error occurred.\n",
+            )
             success = False
         else:
             if not os.path.exists(test_output_path):
-                tool_output += "Do not generate test_output.txt. Please check the correctness of dockerfile and eval script.\n"
-                summary += "Fail to obtain test results."
+                tool_output += tr(
+                    "test_analysis.no_test_output",
+                    default="Do not generate test_output.txt. Please check the correctness of dockerfile and eval script.\n",
+                )
+                summary += tr(
+                    "test_analysis.no_test_results_summary",
+                    default="Fail to obtain test results.",
+                )
                 success = False
             else:
-                tool_output += f"Find test_output.txt! Waiting for analysis. "
-                summary += "Obtain test results successfully."
+                tool_output += tr(
+                    "test_analysis.found_test_output",
+                    default="Find test_output.txt! Waiting for analysis.",
+                )
+                summary += tr(
+                    "test_analysis.got_test_results_summary",
+                    default="Obtain test results successfully.",
+                )
                 success = True
 
         finally:

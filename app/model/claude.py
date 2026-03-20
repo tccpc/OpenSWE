@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 For models other than those from OpenAI, use LiteLLM if possible.
 """

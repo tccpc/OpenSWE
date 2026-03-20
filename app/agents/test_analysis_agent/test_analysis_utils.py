@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 A proxy agent. Process raw response into json format.
 """
@@ -9,6 +10,7 @@ from loguru import logger
 from collections.abc import Callable, Iterable
 from app.data_structures import MessageThread
 from app.model import common
+from app.output_language import get_output_language_instruction
 from app.post_process import ExtractStatus, is_valid_json
 import json
 
@@ -318,13 +320,27 @@ def run(
     # msg_thread = MessageThread()
     # msg_thread.add_system(PROXY_PROMPT)
     if enable_web_search:
-        msg_thread.add_user(ANALYZE_PROMPT_WITH_WEB_SEARCH)
+        msg_thread.add_user(
+            ANALYZE_PROMPT_WITH_WEB_SEARCH
+            + "\n\n"
+            + get_output_language_instruction(for_json=True)
+        )
     elif disable_context_retrieval:
-        msg_thread.add_user(ANALYZE_PROMPT_WITHOUT_CONTEXT_RETRIEVAL)
+        msg_thread.add_user(
+            ANALYZE_PROMPT_WITHOUT_CONTEXT_RETRIEVAL
+            + "\n\n"
+            + get_output_language_instruction(for_json=True)
+        )
     elif disable_run_test:
-        msg_thread.add_user(ANALYZE_PROMPT_WITHOUT_RUN_TEST)
+        msg_thread.add_user(
+            ANALYZE_PROMPT_WITHOUT_RUN_TEST
+            + "\n\n"
+            + get_output_language_instruction(for_json=True)
+        )
     else:
-        msg_thread.add_user(ANALYZE_PROMPT)
+        msg_thread.add_user(
+            ANALYZE_PROMPT + "\n\n" + get_output_language_instruction(for_json=True)
+        )
     res_text, *_ = common.SELECTED_MODEL.call(
         msg_thread.to_msg(), response_format="json_object"
     )

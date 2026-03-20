@@ -13,6 +13,7 @@ from app.log import (
     print_banner,
     print_retrieval,
 )
+from app.output_language import get_output_language_instruction, tr
 from os.path import join as pjoin
 
 
@@ -44,6 +45,7 @@ class WriteDockerfileAgent(Agent):
     def init_msg_thread(self) -> None:
         self.msg_thread = MessageThread()
         self.add_system_message(write_dockerfile_utils.get_system_prompt_dockerfile())
+        self.add_system_message(get_output_language_instruction(for_code=True))
         self.add_user_message(self.repo_basic_info)
 
     def add_reference_message(self) -> None:
@@ -64,7 +66,13 @@ class WriteDockerfileAgent(Agent):
         Handles versioning, directory management, and fallback copy logic.
         """
         # 1. Determine previous vs current output paths
-        print_banner(f"Iteration ROUND {self.iteration_num}: Dockerfile Generation ")
+        print_banner(
+            tr(
+                "ui.dockerfile_generation_banner",
+                default="Iteration ROUND {iteration_num}: Dockerfile Generation ",
+                iteration_num=self.iteration_num,
+            )
+        )
         prev_dir = self.get_latest_write_dockerfile_output_dir()
         prev_file = os.path.join(prev_dir, "Dockerfile")
         self.run_count += 1

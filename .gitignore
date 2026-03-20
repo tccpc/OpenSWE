@@ -173,3 +173,7 @@ run_collect*/
 run_collect_train
 scripts/*.json
 scripts/dataset/
+repocache/
+logs/predictions.json
+logs/raw_predictions.json
+logs/

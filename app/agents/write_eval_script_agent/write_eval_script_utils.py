@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 An agent, which is only responsible for the write_dockerfile tool call.
 """
@@ -15,6 +16,7 @@ from app import globals
 from app.data_structures import MessageThread, MethodId
 from app.log import print_acr, print_patch_generation
 from app.model import common
+from app.output_language import tr
 from app.task import Task
 import re
 
@@ -246,7 +248,9 @@ def write_eval_script_with_retries(
             f.write(res_text)
 
         print_patch_generation(
-            res_text, f"try {i} / {retries}", print_callback=print_callback
+            res_text,
+            tr("ui.try_desc", default="try {current} / {total}", current=i, total=retries),
+            print_callback=print_callback,
         )
 
         # Attemp to extract a real patch from the raw patch
@@ -264,7 +268,12 @@ def write_eval_script_with_retries(
             result_msg = "Successfully extracted eval_script."
             print_acr(
                 result_msg,
-                f"eval script generation try {i}/{retries}",
+                tr(
+                    "ui.eval_script_generation_try_desc",
+                    default="eval script generation try {current}/{total}",
+                    current=i,
+                    total=retries,
+                ),
                 print_callback=print_callback,
             )
             break
@@ -272,7 +281,16 @@ def write_eval_script_with_retries(
             feedback = "Failed to extract "
             feedback += "Script" if not script_extracted else ""
             new_thread.add_user(feedback + ". Please return result in defined format.")
-            print_acr(feedback, f"Retry {i}/{retries}", print_callback=print_callback)
+            print_acr(
+                feedback,
+                tr(
+                    "ui.retry_desc",
+                    default="Retry {current}/{total}",
+                    current=i,
+                    total=retries,
+                ),
+                print_callback=print_callback,
+            )
 
     if result_msg == "":
         result_msg = "Failed to extract"

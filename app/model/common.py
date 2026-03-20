@@ -187,7 +187,7 @@ def get_all_model_names():
 
 
 # To be set at runtime - the selected model for a run
-SELECTED_MODEL: Model
+SELECTED_MODEL = None
 
 
 def set_model(model_name: str):

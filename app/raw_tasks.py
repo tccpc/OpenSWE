@@ -11,6 +11,7 @@ import httpx
 from app import utils as app_utils
 from app.log import log_and_print
 from app.task import PlainTask, SweTask, Task
+from app.output_language import tr
 from docker import DockerClient
 
 
@@ -131,11 +132,21 @@ class RawGithubTask(RawTask):
         clone_path = Path(self.clone_path)
         if os.path.exists(clone_path):
             log_and_print(
-                f"Path {clone_path} already exists. Removing it to get a fresh clone."
+                tr(
+                    "raw_task.remove_existing_path",
+                    default="Path {path} already exists. Removing it to get a fresh clone.",
+                    path=clone_path,
+                )
             )
             shutil.rmtree(clone_path)
         app_utils.clone_repo(self.clone_link, str(clone_path))
-        log_and_print(f"Cloned source code to {clone_path}.")
+        log_and_print(
+            tr(
+                "raw_task.cloned_repo",
+                default="Cloned source code to {path}.",
+                path=clone_path,
+            )
+        )
         if self.commit_hash is None:
             # let's get the current commit hash
             with app_utils.cd(clone_path):

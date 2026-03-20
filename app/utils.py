@@ -1,3 +1,4 @@
+from __future__ import annotations
 import ast
 import contextlib
 import glob
@@ -9,6 +10,7 @@ from pathlib import Path
 from subprocess import CalledProcessError
 import shutil
 from app.log import log_and_print
+from app.output_language import tr
 
 
 @contextlib.contextmanager
@@ -35,7 +37,14 @@ def run_command(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
     try:
         cp = subprocess.run(cmd, check=True, **kwargs)
     except subprocess.CalledProcessError as e:
-        log_and_print(f"Error running command: {cmd}, {e}")
+        log_and_print(
+            tr(
+                "utils.error_running_command",
+                default="Error running command: {cmd}, {error}",
+                cmd=cmd,
+                error=e,
+            )
+        )
         raise e
     return cp
 
@@ -219,7 +228,13 @@ def run_string_cmd_in_conda(
     conda_root_dir = pdirname(pdirname(conda_bin_path))
     conda_script_path = pjoin(conda_root_dir, "etc", "profile.d", "conda.sh")
     conda_cmd = f"source {conda_script_path} ; conda activate {env_name} ; {command} ; conda deactivate"
-    log_and_print(f"Running command: {conda_cmd}")
+    log_and_print(
+        tr(
+            "utils.running_command",
+            default="Running command: {cmd}",
+            cmd=conda_cmd,
+        )
+    )
     return subprocess.run(conda_cmd, shell=True, **kwargs)
 
 
@@ -414,8 +429,22 @@ def git_diff_commits(repo_path: str, base_commit: str, target_commit: str) -> st
             )
         return result.stdout
     except subprocess.CalledProcessError as e:
-        log_and_print(f"Error generating diff between {base_commit} and {target_commit}: {e}")
+        log_and_print(
+            tr(
+                "utils.diff_error",
+                default="Error generating diff between {base_commit} and {target_commit}: {error}",
+                base_commit=base_commit,
+                target_commit=target_commit,
+                error=e,
+            )
+        )
         return ""
     except Exception as e:
-        log_and_print(f"Unexpected error in git_diff_commits: {e}")
+        log_and_print(
+            tr(
+                "utils.diff_unexpected_error",
+                default="Unexpected error in git_diff_commits: {error}",
+                error=e,
+            )
+        )
         return ""

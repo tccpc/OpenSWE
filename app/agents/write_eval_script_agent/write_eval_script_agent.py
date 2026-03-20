@@ -1,3 +1,4 @@
+from __future__ import annotations
 from app.data_structures import MessageThread
 from app.agents.write_eval_script_agent import write_eval_script_utils
 from app.agents.agent import Agent
@@ -12,6 +13,7 @@ from app.log import (
     print_banner,
     print_retrieval,
 )
+from app.output_language import get_output_language_instruction, tr
 from os.path import join as pjoin
 from loguru import logger
 import requests
@@ -60,6 +62,7 @@ class WriteEvalScriptAgent(Agent):
     def init_msg_thread(self) -> None:
         self.msg_thread = MessageThread()
         self.add_system_message(write_eval_script_utils.get_system_prompt_eval_script())
+        self.add_system_message(get_output_language_instruction(for_code=True))
         self.add_user_message(self.repo_basic_info)
         if self.download_test_resources_commands != []:
             commands_str = "\n".join(self.download_test_resources_commands)
@@ -137,7 +140,12 @@ class WriteEvalScriptAgent(Agent):
         Returns raw_output, summary, success.
         """
         print_banner(
-            f"Task {self.task.task_id} Iteration ROUND {self.iteration_num}: Eval Script Generation "
+            tr(
+                "ui.eval_script_generation_banner",
+                default="Task {task_id} Iteration ROUND {iteration_num}: Eval Script Generation ",
+                task_id=self.task.task_id,
+                iteration_num=self.iteration_num,
+            )
         )
 
         prev_dir = self.get_latest_write_output_dir()

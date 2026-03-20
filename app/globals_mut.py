@@ -3,6 +3,7 @@ A global store, for values that can be mutated in multiprocessing, along with th
 """
 
 import multiprocessing
+from app.output_language import tr
 
 # to be set at beginning
 total_num_tasks = 0
@@ -39,9 +40,21 @@ def incre_completed_task_groups() -> int:
 def incre_task_return_msg() -> str:
     completed = incre_completed_tasks()
     completed_groups = num_completed_task_groups.value
-    return f">>> Completed {completed}/{total_num_tasks} tasks. For groups, completed {completed_groups}/{total_num_task_groups} so far."
+    return tr(
+        "progress.tasks",
+        default=">>> Completed {completed}/{total_num_tasks} tasks. For groups, completed {completed_groups}/{total_num_task_groups} so far.",
+        completed=completed,
+        total_num_tasks=total_num_tasks,
+        completed_groups=completed_groups,
+        total_num_task_groups=total_num_task_groups,
+    )
 
 
 def incre_task_group_return_msg() -> str:
     completed = incre_completed_task_groups()
-    return f">>>>>> Completed {completed}/{total_num_task_groups} task groups."
+    return tr(
+        "progress.task_groups",
+        default=">>>>>> Completed {completed}/{total_num_task_groups} task groups.",
+        completed=completed,
+        total_num_task_groups=total_num_task_groups,
+    )

@@ -10,6 +10,7 @@ import traceback
 from pathlib import Path
 import docker.errors
 from docker.models.containers import Container
+from app.output_language import tr
 
 HEREDOC_DELIMITER = "EOF_1399519320"  # different from dataset HEREDOC_DELIMITERs!
 
@@ -86,14 +87,32 @@ def remove_image(client, image_id, logger=None):
         raise_error = False
 
     try:
-        log_info(f"Attempting to remove image {image_id}...")
+        log_info(
+            tr(
+                "docker_utils.remove_image_attempt",
+                default="Attempting to remove image {image_id}...",
+                image_id=image_id,
+            )
+        )
         client.images.remove(image_id, force=True)
-        log_info(f"Image {image_id} removed.")
+        log_info(
+            tr(
+                "docker_utils.remove_image_done",
+                default="Image {image_id} removed.",
+                image_id=image_id,
+            )
+        )
     except Exception as e:
         if raise_error:
             raise e
         log_error(
-            f"Failed to remove image {image_id}: {e}\n" f"{traceback.format_exc()}"
+            tr(
+                "docker_utils.remove_image_failed",
+                default="Failed to remove image {image_id}: {error}\n{traceback}",
+                image_id=image_id,
+                error=e,
+                traceback=traceback.format_exc(),
+            )
         )
 
 
@@ -131,11 +150,22 @@ def cleanup_container(client, container, logger):
     # Attempt to stop the container
     try:
         if container:
-            log_info(f"Attempting to stop container {container.name}...")
+            log_info(
+                tr(
+                    "docker_utils.stop_container_attempt",
+                    default="Attempting to stop container {name}...",
+                    name=container.name,
+                )
+            )
             container.stop(timeout=15)
     except Exception as e:
         log_error(
-            f"Failed to stop container {container.name}: {e}. Trying to forcefully kill..."
+            tr(
+                "docker_utils.stop_container_failed",
+                default="Failed to stop container {name}: {error}. Trying to forcefully kill...",
+                name=container.name,
+                error=e,
+            )
         )
         try:
             # Get the PID of the container
@@ -145,30 +175,64 @@ def cleanup_container(client, container, logger):
             # If container PID found, forcefully kill the container
             if pid > 0:
                 log_info(
-                    f"Forcefully killing container {container.name} with PID {pid}..."
+                    tr(
+                        "docker_utils.force_kill_container",
+                        default="Forcefully killing container {name} with PID {pid}...",
+                        name=container.name,
+                        pid=pid,
+                    )
                 )
                 os.kill(pid, signal.SIGKILL)
             else:
-                log_error(f"PID for container {container.name}: {pid} - not killing.")
+                log_error(
+                    tr(
+                        "docker_utils.container_pid_invalid",
+                        default="PID for container {name}: {pid} - not killing.",
+                        name=container.name,
+                        pid=pid,
+                    )
+                )
         except Exception as e2:
             if raise_error:
                 raise e2
             log_error(
-                f"Failed to forcefully kill container {container.name}: {e2}\n"
-                f"{traceback.format_exc()}"
+                tr(
+                    "docker_utils.force_kill_failed",
+                    default="Failed to forcefully kill container {name}: {error}\n{traceback}",
+                    name=container.name,
+                    error=e2,
+                    traceback=traceback.format_exc(),
+                )
             )
 
     # Attempt to remove the container
     try:
-        log_info(f"Attempting to remove container {container.name}...")
+        log_info(
+            tr(
+                "docker_utils.remove_container_attempt",
+                default="Attempting to remove container {name}...",
+                name=container.name,
+            )
+        )
         container.remove(force=True)
-        log_info(f"Container {container.name} removed.")
+        log_info(
+            tr(
+                "docker_utils.remove_container_done",
+                default="Container {name} removed.",
+                name=container.name,
+            )
+        )
     except Exception as e:
         if raise_error:
             raise e
         log_error(
-            f"Failed to remove container {container.name}: {e}\n"
-            f"{traceback.format_exc()}"
+            tr(
+                "docker_utils.remove_container_failed",
+                default="Failed to remove container {name}: {error}\n{traceback}",
+                name=container.name,
+                error=e,
+                traceback=traceback.format_exc(),
+            )
         )
 
 
@@ -191,7 +255,7 @@ def exec_run_with_timeout(container, cmd, timeout: int | None = 60):
         nonlocal exec_result, exec_id, exception
         try:
             exec_id = container.client.api.exec_create(container.id, cmd)["Id"]
-            exec_result: bytes = container.client.api.exec_start(exec_id, stream=False)
+            exec_result = container.client.api.exec_start(exec_id, stream=False)
         except Exception as e:
             exception = e
 
@@ -205,7 +269,14 @@ def exec_run_with_timeout(container, cmd, timeout: int | None = 60):
 
     # If the thread is still alive, the command timed out
     if thread.is_alive():
-        raise TimeoutError(f"Command '{cmd}' timed out after {timeout} seconds")
+        raise TimeoutError(
+            tr(
+                "docker_utils.command_timeout",
+                default="Command '{cmd}' timed out after {timeout} seconds",
+                cmd=cmd,
+                timeout=timeout,
+            )
+        )
 
     return exec_result
 
@@ -228,7 +299,13 @@ def find_dependent_images(client: docker.DockerClient, image_name: str):
         base_image = client.images.get(image_name)
         base_image_id = base_image.id
     except docker.errors.ImageNotFound:
-        print(f"Base image {image_name} not found.")
+        print(
+            tr(
+                "docker_utils.base_image_not_found",
+                default="Base image {image_name} not found.",
+                image_name=image_name,
+            )
+        )
         return []
 
     for image in all_images:
@@ -273,16 +350,34 @@ def clean_images(
     """
     images = list_images(client)
     removed = 0
-    print(f"Cleaning cached images...")
+    print(
+        tr(
+            "docker_utils.cleaning_cached_images",
+            default="Cleaning cached images...",
+        )
+    )
     for image_name in images:
         if should_remove(image_name, cache_level, clean, prior_images):
             try:
                 remove_image(client, image_name, "quiet")
                 removed += 1
             except Exception as e:
-                print(f"Error removing image {image_name}: {e}")
+                print(
+                    tr(
+                        "docker_utils.error_removing_image",
+                        default="Error removing image {image_name}: {error}",
+                        image_name=image_name,
+                        error=e,
+                    )
+                )
                 continue
-    print(f"Removed {removed} images.")
+    print(
+        tr(
+            "docker_utils.removed_images",
+            default="Removed {removed} images.",
+            removed=removed,
+        )
+    )
 
 
 def should_remove(image_name: str, cache_level: str, clean: bool, prior_images: set):
@@ -324,11 +419,29 @@ def build_container(
     container = None
     try:
 
-        run_test_logger.info(f"Checking if image {test_image_name} exists locally...")
+        run_test_logger.info(
+            tr(
+                "docker_utils.check_image_exists",
+                default="Checking if image {test_image_name} exists locally...",
+                test_image_name=test_image_name,
+            )
+        )
         client.images.get(test_image_name)  # 如果本地没有镜像，会抛出 ImageNotFound
-        run_test_logger.info(f"Image {test_image_name} found locally.")
+        run_test_logger.info(
+            tr(
+                "docker_utils.image_found",
+                default="Image {test_image_name} found locally.",
+                test_image_name=test_image_name,
+            )
+        )
         # Create the container
-        run_test_logger.info(f"Creating container for {instance_id}...")
+        run_test_logger.info(
+            tr(
+                "docker_utils.creating_container",
+                default="Creating container for {instance_id}...",
+                instance_id=instance_id,
+            )
+        )
         container = client.containers.create(
             image=test_image_name,
             name=test_container_name,
@@ -342,14 +455,26 @@ def build_container(
         return container
     except docker.errors.ImageNotFound:
         run_test_logger.error(
-            f"Image {test_image_name} not found locally for {instance_id}."
+            tr(
+                "docker_utils.image_not_found_local",
+                default="Image {test_image_name} not found locally for {instance_id}.",
+                test_image_name=test_image_name,
+                instance_id=instance_id,
+            )
         )
         raise BuildImageError(
             instance_id, f"Image {test_image_name} not found locally", run_test_logger
         )
     except Exception as e:
         # If an error occurs, clean up the container and raise an exception
-        run_test_logger.error(f"Error creating container for {instance_id}: {e}")
+        run_test_logger.error(
+            tr(
+                "docker_utils.create_container_error",
+                default="Error creating container for {instance_id}: {error}",
+                instance_id=instance_id,
+                error=e,
+            )
+        )
         run_test_logger.info(traceback.format_exc())
         cleanup_container(client, container, run_test_logger)
         raise BuildImageError(instance_id, str(e), run_test_logger) from e
@@ -369,12 +494,25 @@ def push_image(
     """
     try:
         # Tag the local image with the remote tag
-        logger.info(f"Tagging image '{image_tag}' as '{remote_tag}'")
+        logger.info(
+            tr(
+                "docker_utils.tagging_image",
+                default="Tagging image '{image_tag}' as '{remote_tag}'",
+                image_tag=image_tag,
+                remote_tag=remote_tag,
+            )
+        )
         image = client.images.get(image_tag)
         image.tag(remote_tag)
 
         # Push the image to the remote registry
-        logger.info(f"Pushing image '{remote_tag}' to registry...")
+        logger.info(
+            tr(
+                "docker_utils.pushing_image",
+                default="Pushing image '{remote_tag}' to registry...",
+                remote_tag=remote_tag,
+            )
+        )
 
         # Push with streaming output
         for line in client.images.push(remote_tag, stream=True, decode=True):
@@ -391,10 +529,22 @@ def push_image(
             if "error" in line:
                 raise Exception(line["error"])
 
-        logger.info(f"Successfully pushed image '{remote_tag}'")
+        logger.info(
+            tr(
+                "docker_utils.push_success",
+                default="Successfully pushed image '{remote_tag}'",
+                remote_tag=remote_tag,
+            )
+        )
 
     except Exception as e:
-        logger.error(f"Unexpected error while pushing image: {e}")
+        logger.error(
+            tr(
+                "docker_utils.push_unexpected_error",
+                default="Unexpected error while pushing image: {error}",
+                error=e,
+            )
+        )
         raise
 
 

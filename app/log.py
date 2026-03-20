@@ -1,3 +1,4 @@
+from __future__ import annotations
 import time
 from collections.abc import Callable
 from os import get_terminal_size
@@ -10,6 +11,7 @@ from rich.panel import Panel
 import logging
 from pathlib import Path
 import threading
+from app.output_language import tr
 
 logger_lock = threading.Lock()
 
@@ -75,7 +77,7 @@ def print_acr(
     msg = replace_html_tags(msg)
     markdown = Markdown(msg)
 
-    name = "SweEnvSetupAgent"
+    name = tr("banner.agent_name.default", default="SweEnvSetupAgent")
     if desc:
         title = f"{name} ({desc})"
     else:
@@ -101,7 +103,7 @@ def print_retrieval(
     msg = replace_html_tags(msg)
     markdown = Markdown(msg)
 
-    name = "Context Retrieval Agent"
+    name = tr("banner.agent_name.context_retrieval", default="Context Retrieval Agent")
     if desc:
         title = f"{name} ({desc})"
     else:
@@ -130,7 +132,7 @@ def print_patch_generation(
     msg = replace_html_tags(msg)
     markdown = Markdown(msg)
 
-    name = "Patch Generation"
+    name = tr("banner.agent_name.patch_generation", default="Patch Generation")
     if desc:
         title = f"{name} ({desc})"
     else:
@@ -159,7 +161,10 @@ def print_fix_loc_generation(
     msg = replace_html_tags(msg)
     markdown = Markdown(msg)
 
-    name = "Fix Location Generation"
+    name = tr(
+        "banner.agent_name.fix_location_generation",
+        default="Fix Location Generation",
+    )
     if desc:
         title = f"{name} ({desc})"
     else:
@@ -183,7 +188,7 @@ def print_issue(content: str) -> None:
     if not print_stdout:
         return
 
-    title = "Issue description"
+    title = tr("issue.description", default="Issue description")
     panel = Panel(
         escape(content),
         title=title,

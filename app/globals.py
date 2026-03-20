@@ -6,6 +6,7 @@ Values of global configuration variables.
 output_dir: str = ""
 setup_dir: str = ""
 results_path: str = ""
+output_language: str = "zh-CN"
 
 # upper bound of the number of conversation rounds for the agent
 conv_round_limit: int = 15
